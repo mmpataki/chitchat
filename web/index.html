@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161a19" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="/icon.svg">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/style.css">
+<script src="/text.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11v1a6 6 0 0 0 12 0v-1M12 18v3"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5l-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></symbol>
+  <symbol id="i-smile" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.01M15 9.5v.01"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13l10-6.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" stroke-width="3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4.5L20 9M20 4v5h-5M20 13a8 8 0 0 1-14 4.5L4 15M4 20v-5h5"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="3" d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-ticks" viewBox="0 0 24 24"><path d="M1.5 12.5l4.5 4.5L15.5 7.5M11.5 16l1 1L22 7.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+</svg>
+
+<form id="login" hidden>
+  <img src="/icon.svg" alt="" width="64" height="64">
+  <h1>Chat</h1>
+  <label>Name <input name="name" autocomplete="username" autocapitalize="words" maxlength="24" required></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <label id="inviteRow" hidden>Invite code <input name="invite" autocomplete="off"></label>
+  <p id="loginError" role="alert"></p>
+  <button class="primary" id="loginGo">Log in</button>
+  <button type="button" class="link" id="loginSwap">New here? Create an account</button>
+</form>
+
+<div id="app" hidden>
+  <aside>
+    <header>
+      <button id="meBtn" class="me" aria-label="Your account"></button>
+      <h1>Chats</h1>
+      <button id="findBtn" class="icon" aria-label="Find in all chats"><svg><use href="#i-find"/></svg></button>
+      <button id="newBtn" class="icon" aria-label="New chat"><svg><use href="#i-plus"/></svg></button>
+    </header>
+    <p id="offline" role="status" hidden>Reconnecting…</p>
+    <nav id="chats" aria-label="Chats"></nav>
+  </aside>
+  <main>
+    <div id="empty"><p>Pick a chat, or start a new one.</p></div>
+    <section id="room" hidden>
+      <header>
+        <button id="backBtn" class="icon" aria-label="Back to chats"><svg><use href="#i-back"/></svg></button>
+        <button id="roomInfo"><span id="roomAvatar"></span><span class="two"><b id="roomName"></b><small id="roomSub"></small></span></button>
+        <button id="findHere" class="icon" aria-label="Find in this chat"><svg><use href="#i-find"/></svg></button>
+      </header>
+      <div id="scroll" tabindex="-1">
+        <div id="msgs" role="log" aria-label="Messages"></div>
+        <div id="pending"></div>
+      </div>
+      <button id="jump" class="icon" aria-label="Jump to latest" hidden><svg><use href="#i-down"/></svg></button>
+      <div id="emoji" hidden>
+        <input id="emojiFind" type="search" placeholder="Search emoji" aria-label="Search emoji">
+        <div id="emojiList"></div>
+      </div>
+      <footer>
+        <div id="compose">
+          <button id="attachBtn" class="icon" aria-label="Attach files"><svg><use href="#i-clip"/></svg></button>
+          <div class="field">
+            <textarea id="input" rows="1" placeholder="Message" aria-label="Message" maxlength="8000"></textarea>
+            <button id="camBtn" class="icon" aria-label="Camera"><svg><use href="#i-cam"/></svg></button>
+            <button id="emojiBtn" class="icon" aria-label="Emoji"><svg><use href="#i-smile"/></svg></button>
+          </div>
+          <button id="sendBtn" class="icon go" aria-label="Send" hidden><svg><use href="#i-send"/></svg></button>
+          <button id="micBtn" class="icon go" aria-label="Record a voice message"><svg><use href="#i-mic"/></svg></button>
+        </div>
+        <div id="recording" hidden>
+          <button id="recCancel" class="icon" aria-label="Discard recording"><svg><use href="#i-close"/></svg></button>
+          <span class="dot"></span><span id="recTime">0:00</span><span class="grow">Recording…</span>
+          <button id="recSend" class="icon go" aria-label="Send recording"><svg><use href="#i-send"/></svg></button>
+        </div>
+      </footer>
+      <input id="files" type="file" multiple hidden>
+      <input id="takePhoto" type="file" accept="image/*" capture="environment" hidden>
+      <input id="takeVideo" type="file" accept="video/*" capture="environment" hidden>
+      <div id="drop" hidden>Drop files to send</div>
+    </section>
+  </main>
+</div>
+<dialog id="sheet"></dialog>
+<dialog id="menu" tabindex="-1"></dialog>
+<dialog id="cam" aria-label="Camera"></dialog>
+<dialog id="viewer"></dialog>
+<div id="toast" role="alert" hidden></div>
+</body>
+</html>

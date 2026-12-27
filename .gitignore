@@ -1,0 +1,6 @@
+/chat
+/dist/
+/chat-data*/
+/bench-*/
+*.test
+*.out
