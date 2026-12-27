@@ -36,21 +36,9 @@ var privateNets = func() (out []*net.IPNet) {
 }()
 
 func localIPs() (ips []net.IP) {
-	ifs, _ := net.Interfaces()
-	for _, i := range ifs {
-		if i.Flags&net.FlagUp == 0 || strings.HasPrefix(i.Name, "docker") ||
-			strings.HasPrefix(i.Name, "br-") || strings.HasPrefix(i.Name, "veth") {
-			continue
-		}
-		addrs, _ := i.Addrs()
-		for _, a := range addrs {
-			n, ok := a.(*net.IPNet)
-			if !ok || n.IP.To4() == nil {
-				continue
-			}
-			if slices.ContainsFunc(privateNets, func(p *net.IPNet) bool { return p.Contains(n.IP) }) {
-				ips = append(ips, n.IP)
-			}
+	for _, ip := range interfaceIPs() {
+		if ip.To4() != nil && slices.ContainsFunc(privateNets, func(p *net.IPNet) bool { return p.Contains(ip) }) {
+			ips = append(ips, ip)
 		}
 	}
 	return

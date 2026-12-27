@@ -64,6 +64,12 @@ and local names. Android needs it installed for notifications.
 Notifications arrive while Chat is open in a tab or in the background. Phones
 suspend background pages, so a closed or long-idle phone will not be notified.
 
+## Android (Termux)
+
+Use the `android-arm64` build; the Linux one cannot see the phone's addresses.
+Run `termux-wake-lock` first and set Termux's battery use to Unrestricted, or
+Android may stop the server in the background.
+
 ## Run at boot (Linux)
 
 `~/.config/systemd/user/chat.service`:

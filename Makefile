@@ -6,7 +6,7 @@ chat: $(wildcard *.go web/*) go.mod
 
 # Binaries for other machines, in dist/
 SRC = $(wildcard *.go web/*) go.mod
-dist: dist/chat-linux-amd64 dist/chat-linux-arm64 dist/chat-darwin-arm64 dist/chat-windows-amd64.exe
+dist: dist/chat-linux-amd64 dist/chat-linux-arm64 dist/chat-android-arm64 dist/chat-darwin-arm64 dist/chat-windows-amd64.exe
 dist/chat-%: $(SRC)
 	GOOS=$(word 1,$(subst -, ,$*)) GOARCH=$(basename $(word 2,$(subst -, ,$*))) $(BUILD) -o $@ .
 
