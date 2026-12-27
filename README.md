@@ -85,3 +85,12 @@ Android may stop the server in the background.
     WantedBy=default.target
 
 Then `systemctl --user enable --now chat && loginctl enable-linger`.
+
+## Who made this
+
+Claude, Anthropic's AI model, wrote the code, tests and documentation in Claude
+Code. mmpataki decided what to build and directed the work.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
