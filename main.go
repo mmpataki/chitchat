@@ -107,17 +107,22 @@ func main() {
 	scheme := "http"
 	if !*plain {
 		scheme = "https"
-		var pair tls.Certificate
+		conf := &tls.Config{NextProtos: []string{"http/1.1"}}
 		if *cert != "" {
-			pair, err = tls.LoadX509KeyPair(*cert, *key)
+			conf.Certificates = make([]tls.Certificate, 1)
+			conf.Certificates[0], err = tls.LoadX509KeyPair(*cert, *key)
 		} else {
-			pair, err = localCert(*dir)
+			live := &liveCert{dir: *dir}
+			if err = live.refresh(); err == nil {
+				go live.watch(15 * time.Second)
+			}
+			conf.GetCertificate = live.get
 			s.caPath = filepath.Join(*dir, "tls", "ca.crt")
 		}
 		if err != nil {
 			log.Fatal(err)
 		}
-		ln = newMux(ln, &tls.Config{Certificates: []tls.Certificate{pair}, NextProtos: []string{"http/1.1"}})
+		ln = newMux(ln, conf)
 	}
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
 	log.Printf("chat is running, data in %s", *dir)

@@ -68,9 +68,13 @@ suspend background pages, so a closed or long-idle phone will not be notified.
 
 `~/.config/systemd/user/chat.service`:
 
+    [Unit]
+    Description=chitchat
+    StartLimitIntervalSec=0
     [Service]
     ExecStart=%h/chat -data %h/chat-data
     Restart=always
+    RestartSec=5
     [Install]
     WantedBy=default.target
 

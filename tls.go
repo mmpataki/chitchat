@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	"log"
 	"math/big"
 	"net"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -133,6 +135,14 @@ func localCert(dir string) (tls.Certificate, error) {
 	if fresh {
 		return pair, nil
 	}
+	if leaf != nil && leaf.CheckSignatureFrom(ca) == nil {
+		// Keep recent addresses, so moving between two networks settles on one certificate.
+		for _, ip := range leaf.IPAddresses {
+			if len(ips) < 20 && ip.To4() != nil && !slices.ContainsFunc(ips, ip.Equal) {
+				ips = append(ips, ip)
+			}
+		}
+	}
 	names := []string{"localhost"}
 	if slices.Contains(ca.PermittedDNSDomains, host) && host != "localhost" {
 		names = append(names, host)
@@ -153,6 +163,41 @@ func localCert(dir string) (tls.Certificate, error) {
 	}
 	_, pair, err = readPair(srvBase)
 	return pair, err
+}
+
+// liveCert keeps the certificate valid for the addresses this machine has now:
+// at boot the network may not be up yet, and laptops move between networks.
+type liveCert struct {
+	dir  string
+	pair atomic.Pointer[tls.Certificate]
+}
+
+func (l *liveCert) get(*tls.ClientHelloInfo) (*tls.Certificate, error) { return l.pair.Load(), nil }
+
+func (l *liveCert) refresh() error {
+	pair, err := localCert(l.dir)
+	if err == nil {
+		l.pair.Store(&pair)
+	}
+	return err
+}
+
+func (l *liveCert) watch(every time.Duration) {
+	last, checked := fmt.Sprint(localIPs()), time.Now()
+	for range time.Tick(every) {
+		now := fmt.Sprint(localIPs())
+		if now == last && time.Since(checked) < 24*time.Hour { // daily, for renewal
+			continue
+		}
+		if err := l.refresh(); err != nil {
+			log.Print("updating certificate: ", err)
+			continue
+		}
+		if now != last {
+			log.Print("addresses are now ", now)
+		}
+		last, checked = now, time.Now()
+	}
 }
 
 // muxListener serves TLS and redirects plain http:// on the same port, so

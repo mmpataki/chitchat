@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -523,5 +525,43 @@ func TestExpireFiles(t *testing.T) {
 	defer s.mu.Unlock()
 	if err := s.deleteMsg(us[0].ID, &inbound{Chat: c.ID, Seq: 3}); err != nil {
 		t.Fatal("deleting a message whose file expired:", err)
+	}
+}
+
+func TestCertificateFollowsAddresses(t *testing.T) {
+	dir := t.TempDir()
+	l := &liveCert{dir: dir}
+	if err := l.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	ca, caPair, err := readPair(filepath.Join(dir, "tls", "ca"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As if the last certificate was made on another network.
+	elsewhere := net.IPv4(192, 168, 77, 5)
+	base := filepath.Join(dir, "tls", "server")
+	err = writePair(base, &x509.Certificate{NotAfter: time.Now().AddDate(1, 0, 0), IPAddresses: []net.IP{elsewhere}}, ca, caPair.PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	pair, _ := l.get(nil)
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(ca)
+	for _, ip := range append(localIPs(), elsewhere) {
+		if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, DNSName: ip.String()}); err != nil {
+			t.Error(ip, err)
+		}
+	}
+	l.refresh()
+	if again, _ := l.get(nil); !bytes.Equal(again.Certificate[0], pair.Certificate[0]) {
+		t.Error("made a new certificate for no reason")
 	}
 }
