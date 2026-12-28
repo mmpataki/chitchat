@@ -75,10 +75,11 @@
         <div id="emojiList"></div>
       </div>
       <footer>
+        <div id="mentions" role="listbox" aria-label="People to mention" hidden></div>
         <div id="compose">
           <button id="attachBtn" class="icon" aria-label="Attach files"><svg><use href="#i-clip"/></svg></button>
           <div class="field">
-            <textarea id="input" rows="1" placeholder="Message" aria-label="Message" maxlength="8000"></textarea>
+            <textarea id="input" rows="1" placeholder="Message" aria-label="Message" aria-autocomplete="list" aria-controls="mentions" maxlength="8000"></textarea>
             <button id="camBtn" class="icon" aria-label="Camera"><svg><use href="#i-cam"/></svg></button>
             <button id="emojiBtn" class="icon" aria-label="Emoji"><svg><use href="#i-smile"/></svg></button>
           </div>

@@ -15,6 +15,16 @@ The camera button opens the phone's own camera app, or a webcam view on a comput
 The magnifier finds messages and file names, in all chats or in the open one,
 including archived messages. Every word you type must appear.
 
+Type `@` to mention someone in the chat. They see the message highlighted, an `@`
+next to the chat's unread count, and "mentioned you" in the notification.
+
+Click a person's name anywhere, in a mention, above a message or in a group's
+member list, to open your chat with them.
+
+Your round icon has the settings. **Compact monospace mode** shows chats like a
+terminal, one line per message, with people's icons if you want them. It is set
+separately on each device.
+
 Hover over a message, or press and hold on a phone, to react, copy or delete it.
 You can delete your own messages; that removes the text and file from the server.
 
@@ -33,6 +43,36 @@ two blue = read. In a group, everyone has to have received or read it.
     -reset-password NAME     set a new random password (stop the server first)
 
 Without `-invite`, anyone who can reach the server can sign up.
+
+## Command line
+
+The same binary can send and receive, for scripts:
+
+    ./chat login -new bot              # create an account for your scripts, once
+    ./chat send home "Dinner is ready"
+    df -h | ./chat send home           # standard input
+    ./chat send mpataki -file report.pdf "This week"
+    ./chat listen                      # 18:02 [home] Asha: hello
+    ./chat listen -json -chat home     # one JSON object per line
+
+`send` exits with 0 once the message is saved on the server. Put `--` before
+text that may start with a dash: `./chat send home -- "$text"`.
+
+`listen` prints messages that arrive after it starts, reconnects by itself and
+then prints what it missed. Use one long-running `listen` rather than calling
+`listen -n 1` in a loop, which misses messages between calls:
+
+    ./chat listen -json | while read -r m; do ... done
+
+It leaves out messages from its own account, so that a script cannot answer
+itself; `-mine` includes them. That is why scripts are better off with their own
+account. Add it to the groups it should see.
+
+`login` uses the server on this computer unless you add `-server
+https://192.168.1.5:8443`. It asks for the password, or takes it from
+`$CHITCHAT_PASSWORD`. It saves a login token, not the password, in `~/.chitchat`;
+anyone who can read that file can use the account. Set `$CHITCHAT_LOGIN` to
+another file to use several accounts.
 
 ## Storage
 
@@ -63,6 +103,8 @@ and local names. Android needs it installed for notifications.
 
 Notifications arrive while Chat is open in a tab or in the background. Phones
 suspend background pages, so a closed or long-idle phone will not be notified.
+New messages also beep, once you have clicked or typed in the page. Turn that off
+per device under your round icon.
 
 ## Android (Termux)
 

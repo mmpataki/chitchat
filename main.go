@@ -66,6 +66,10 @@ type failure struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		runCLI(os.Args[1], os.Args[2:])
+		return
+	}
 	addr := flag.String("addr", ":8443", "address to listen on")
 	dir := flag.String("data", "chat-data", "data directory")
 	invite := flag.String("invite", "", "code required to create an account (default: anyone who can reach the server)")
@@ -76,6 +80,9 @@ func main() {
 	key := flag.String("key", "", "TLS key file")
 	reset := flag.String("reset-password", "", "set a new random password for this `user` and exit (stop the server first)")
 	flag.Parse()
+	if flag.NArg() > 0 {
+		log.Fatalf("unexpected argument %q (commands such as send come first)", flag.Arg(0))
+	}
 	if *keep < 0 {
 		log.Fatal("-keep-files cannot be negative")
 	}

@@ -33,7 +33,16 @@ const pad = n => String(n).padStart(2, '0');
 const clock = s => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 // Date formatters are slow to create and midnights rarely change, so both are kept.
 const timeFmt = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
-const hm = ts => timeFmt.format(ts);
+// The compact look: terminal-like lines instead of bubbles, with or without icons.
+const root = document.documentElement;
+const mono = () => localStorage.mono === 'on', monoIcons = () => localStorage.icons === 'on';
+function setLook() {
+  root.classList.toggle('mono', mono());
+  root.classList.toggle('plain', mono() && !monoIcons());
+}
+setLook();
+const timeFmt24 = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const hm = ts => (mono() ? timeFmt24 : timeFmt).format(ts);
 const dayNames = new Map();
 let dayNamesFor = '';
 function day(ts) {
@@ -114,18 +123,135 @@ function report(t, chat, seq) {
   }, 150);
 }
 const unread = c => Math.max(0, c.seq - (c.read || 0));
+// A person's picture: a mirrored 5x5 pattern and two colours, all from a hash of
+// the name, so it is the same on every device and nothing has to be stored.
+const faces = {};
+function face(label) {
+  const key = label.toLowerCase();
+  if (faces[key]) return faces[key];
+  let n = 2166136261; // FNV-1a, then mixed so that similar names look different
+  for (const b of new TextEncoder().encode(key)) n = Math.imul(n ^ b, 16777619);
+  const next = () => {
+    n = (n + 0x9e3779b9) | 0;
+    let x = Math.imul(n ^ (n >>> 16), 0x85ebca6b);
+    x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+    return (x ^ (x >>> 16)) >>> 0;
+  };
+  const hue = next() % 360, other = (hue + 90 + next() % 180) % 360;
+  let d;
+  for (let cells = 0; cells < 9 || cells > 17;) { // neither nearly empty nor nearly full
+    const bits = next();
+    d = '';
+    cells = 0;
+    for (let i = 0; i < 15; i++) {
+      if (!(bits >>> i & 1)) continue;
+      const x = i % 3, y = Math.floor(i / 3);
+      for (const at of x < 2 ? [x, 4 - x] : [x]) { d += `M${at} ${y}h1v1h-1z`; cells++; }
+    }
+  }
+  return faces[key] = { d, hue, back: `hsl(${hue} 45% 32%)`, fill: `hsl(${other} 75% 78%)` };
+}
+function drawFace(f) {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  s.setAttribute('viewBox', '0 0 5 5');
+  p.setAttribute('d', f.d);
+  p.setAttribute('fill', f.fill);
+  s.append(p);
+  return s;
+}
 function avatar(label, id, group, on) {
-  let n = 0;
-  for (const ch of id) n = (n * 31 + ch.charCodeAt(0)) % 360;
-  const initials = label.split(' ').map(w => [...w][0]).slice(0, 2).join('').toUpperCase();
-  const e = h('span.avatar', { ariaHidden: 'true' }, initials);
-  e.style.background = `hsl(${n} 45% 40%)`;
+  const e = h('span.avatar', { ariaHidden: 'true' });
+  if (group) {
+    let n = 0;
+    for (const ch of id) n = (n * 31 + ch.charCodeAt(0)) % 360;
+    e.textContent = label.split(' ').map(w => [...w][0]).slice(0, 2).join('').toUpperCase();
+    e.style.background = `hsl(${n} 45% 40%)`;
+  } else {
+    const f = face(label);
+    e.append(drawFace(f));
+    e.style.background = f.back;
+  }
   e.classList.toggle('group', !!group);
   e.classList.toggle('on', !!on);
   return e;
 }
 const chatAvatar = c => c.dm ? avatar(title(c), peer(c), false, online.has(peer(c))) : avatar(c.name, c.id, true);
 const personAvatar = id => avatar(name(id), id, false, online.has(id));
+
+// ---- people ----
+// Clicking a person, wherever they are shown, opens the direct chat with them.
+// Not inside a list of chats or search results, where a click opens that item.
+function clickable(id, e, focusable = true) {
+  if (id === me || !users[id]) return e;
+  e.dataset.user = id;
+  e.title = 'Chat with ' + name(id);
+  if (focusable) { e.setAttribute('role', 'link'); e.tabIndex = 0; }
+  return e;
+}
+const you = id => id === me ? 'You' : name(id);
+// "You, Asha, Ben", each name clickable.
+const nameLinks = ids => ids.flatMap((u, i) => [i ? ', ' : '', clickable(u, h('span', null, you(u)), false)]);
+const openPerson = attempt(async id => {
+  $('menu').close();
+  openCreated((await api('/api/chat', { user: id })).id);
+});
+for (const t of ['click', 'keydown']) document.addEventListener(t, e => {
+  const id = e.target.closest?.('[data-user]')?.dataset.user;
+  if (!id || (t === 'keydown' && e.key !== 'Enter')) return;
+  e.preventDefault();
+  e.stopPropagation(); // some names are inside a button that does something else
+  openPerson(id);
+}, true);
+
+// ---- mentions ----
+// A mention is just "@name" in the text, so it needs nothing from the server.
+let mentionKey = '', mentionRe = null;
+function mentionPattern() {
+  const names = Object.values(users), key = names.join('\n');
+  if (key !== mentionKey) {
+    mentionKey = key;
+    // Longest first, so that "@mmp-phone" is not taken for "@mmp"; not inside an
+    // address like a@mmp.com, nor as the start of some longer word.
+    const any = names.sort((a, b) => b.length - a.length).map(n => n.replaceAll('.', '\\.')).join('|');
+    mentionRe = any ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_.\\-])@(${any})(?![.\\-]?[\\p{L}\\p{M}\\p{N}_])`, 'giu') : null;
+  }
+  return mentionRe;
+}
+// Marks the mentions in rendered text, leaving code and links alone.
+function markMentions(root) {
+  const re = mentionPattern(), texts = [];
+  if (!re) return root;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) if (walk.currentNode.data.includes('@') && !walk.currentNode.parentNode.closest?.('code, a')) texts.push(walk.currentNode);
+  for (const t of texts) {
+    const out = [];
+    let at = 0;
+    for (const m of t.data.matchAll(re)) {
+      const id = Object.keys(users).find(u => name(u).toLowerCase() === m[1].toLowerCase());
+      const e = id === me ? h('span.mention.me', null, m[0]) : clickable(id, h('span.mention', null, m[0]));
+      out.push(t.data.slice(at, m.index), e);
+      at = m.index + m[0].length;
+    }
+    if (out.length) t.replaceWith(...out, t.data.slice(at));
+  }
+  return root;
+}
+const rich = text => text?.includes('@') ? markMentions(markdown(text)) : markdown(text || '');
+const mentionsMe = m => m.from !== me && !m.sys && !m.del && !!m.text?.includes('@') && !!rich(m.text).querySelector('.mention.me');
+const mentioned = c => !c.dm && (c.mention || 0) > (c.read || 0);
+// After being away: looks for mentions among the unread messages of each group.
+async function findMentions() {
+  const all = chats;
+  for (const c of Object.values(all)) {
+    if (c.dm || !unread(c)) continue;
+    try {
+      const { msgs } = await api(`/api/history?chat=${c.id}`);
+      if (chats !== all) return; // reconnected meanwhile, which starts this again
+      const x = chats[c.id], m = msgs.findLast(m => m.id > (c.read || 0) && mentionsMe(m));
+      if (x && m && m.id > (x.mention || 0)) { x.mention = m.id; renderSoon(); }
+    } catch { /* the count still shows */ }
+  }
+}
 
 const kinds = { png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', avif: 'image',
   mp3: 'audio', m4a: 'audio', ogg: 'audio', oga: 'audio', opus: 'audio', wav: 'audio', flac: 'audio', aac: 'audio', weba: 'audio',
@@ -234,13 +360,14 @@ function handle(d) {
       for (const x of d.chats) if (x.seq > (x.gots[me] || 0)) report('got', x.id, x.seq);
       route();
       refreshTicks();
+      findMentions();
       if (view) loadLatest();
       break;
     case 'user': users[d.id] = d.name; break;
     case 'online': online = new Set(d.ids); break;
     case 'chat': {
       const x = chats[d.chat.id];
-      chats[d.chat.id] = { ...d.chat, read: Math.max(x?.read || 0, d.chat.reads[me] || 0) };
+      chats[d.chat.id] = { ...d.chat, read: Math.max(x?.read || 0, d.chat.reads[me] || 0), mention: x?.mention };
       break;
     }
     case 'gone':
@@ -276,10 +403,14 @@ function handle(d) {
       if (d.m.from === me && !d.m.sys) c.read = d.m.id;
       if (!d.m.sys) c.gots[d.m.from] = c.reads[d.m.from] = d.m.id;
       if (d.m.from !== me) report('got', c.id, d.m.id);
+      if (mentionsMe(d.m)) c.mention = d.m.id;
       if (typing[d.chat]) delete typing[d.chat][d.m.from];
       if (view && view.chat === d.chat) view.loading ? view.live.push(d) : apply(d);
       settle(d.m.cid);
-      if (d.m.from !== me) notify(c, d.m);
+      if (d.m.from !== me) {
+        notify(c, d.m);
+        if (!d.m.sys) beep();
+      }
       markRead();
       break;
   }
@@ -309,7 +440,8 @@ function renderList() {
     const from = m && (m.sys || !c.dm || m.from === me) ? (m.from === me ? 'You' : name(m.from)) + (m.sys ? ' ' : ': ') : '';
     const e = h('button.item', { onclick: () => { location.hash = c.id; } }, chatAvatar(c),
       h('span.two', null, h('b', null, title(c)), h('small', null, m && m.from === me && !m.sys && tick(tickState(c, m.id)), m ? from + summary(m) : 'No messages yet')),
-      h('span.meta', null, when, n > 0 && h('span.badge', { ariaLabel: n + ' unread' }, n > 99 ? '99+' : n)));
+      h('span.meta', null, when, n > 0 && h('span.badges', null,
+        mentioned(c) && h('span.badge.at', { ariaLabel: 'You were mentioned' }, '@'), h('span.badge', { ariaLabel: n + ' unread' }, n > 99 ? '99+' : n))));
     e.dataset.chat = c.id;
     e.classList.toggle('unread', n > 0);
     e.setAttribute('aria-current', c.id === cur);
@@ -335,6 +467,7 @@ function route() {
   cur = id;
   $('emoji').hidden = true;
   $('input').value = drafts[id] || '';
+  closePicks();
   sizeInput();
   $('msgs').replaceChildren();
   $('msgs').className = c.dm ? 'dm' : '';
@@ -354,10 +487,12 @@ function renderHead() {
   if (!c) return;
   $('roomName').textContent = title(c);
   $('roomAvatar').replaceChildren(chatAvatar(c));
-  const who = Object.entries(typing[cur] || {}).filter(([, t]) => Date.now() - t < 4000).map(([u]) => name(u));
-  $('roomSub').textContent = who.length ? (c.dm ? 'typing…' : who.join(', ') + ' typing…')
+  const who = Object.entries(typing[cur] || {}).filter(([, t]) => Date.now() - t < 4000).map(([u]) => u);
+  const sub = h('small', null, who.length ? (c.dm ? 'typing…' : [...nameLinks(who), ' typing…'])
     : c.dm ? (online.has(peer(c)) ? 'Online' : 'Offline')
-    : c.members.map(m => m === me ? 'You' : name(m)).join(', ');
+    : nameLinks(c.members));
+  // Replacing the names during a click would lose the click.
+  if (sub.innerHTML !== $('roomSub').innerHTML) $('roomSub').replaceChildren(...sub.childNodes);
 }
 
 const scroller = $('scroll');
@@ -579,10 +714,21 @@ function decorate(r, prev) {
   if (b && day(b.ts) === d) delete r.dataset.day; else r.dataset.day = d;
   r.classList.toggle('cont', !!b && !r.dataset.day && b.from === a.from && !b.sys && !a.sys && a.ts - b.ts < 300000);
 }
+function who(id) {
+  const e = h('div.who', null, mono() && monoIcons() && avatar(name(id), id), name(id));
+  e.style.setProperty('--hue', face(name(id)).hue);
+  return clickable(id, e, false);
+}
+function sysText(m) {
+  const by = nameLinks([m.from]), added = m.text.match(/^added (.+)$/);
+  if (!added) return [...by, ' ' + m.text];
+  const ids = added[1].split(', ').map(n => Object.keys(users).find(u => name(u) === n));
+  return ids.every(Boolean) ? [...by, ' added ', ...nameLinks(ids)] : [...by, ' ' + m.text];
+}
 function row(m) {
   let r;
-  if (m.sys) r = h('div.row.sys', null, `${m.from === me ? 'You' : name(m.from)} ${m.text}`);
-  else r = h(m.from === me ? 'div.row.mine' : 'div.row', null, h('div.who', null, name(m.from)),
+  if (m.sys) r = h('div.row.sys', null, ...sysText(m));
+  else r = h(m.from === me ? 'div.row.mine' : 'div.row', null, who(m.from),
     h('div.line', null, bubble(m), !m.del && h('button.icon.more', { ariaLabel: 'Message options', onclick: e => openMenu(r, e.currentTarget) }, icon('more'))), chips(m));
   r.msg = m;
   return r;
@@ -597,7 +743,7 @@ function reactors(m) {
   for (const [u, e] of Object.entries(m.reacts || {})) (by[e] ||= []).push(u);
   return Object.entries(by).sort((a, b) => b[1].length - a[1].length);
 }
-const people = ids => ids.map(u => u === me ? 'You' : name(u)).join(', ');
+const people = ids => ids.map(you).join(', ');
 function chips(m) {
   const by = m.del ? [] : reactors(m);
   return by.length ? [h('div.reacts', null, by.map(([e, us]) => h(us.includes(me) ? 'button.me' : 'button',
@@ -611,7 +757,7 @@ function openMenu(r, anchor) {
   showMenu(anchor,
     h('div.quick', null, ['👍', '❤️', '😂', '😮', '😢', '🙏'].map(e => h(mark(e), { ariaLabel: 'React ' + e, onclick: () => react(m, e) }, e)),
       h('button', { ariaLabel: 'More emoji', onclick: () => { menu.close(); reactAny(m); } }, icon('plus'))),
-    ...reactors(m).map(([e, us]) => h('p', null, `${e} ${people(us)}`)),
+    ...reactors(m).map(([e, us]) => h('p', null, e + ' ', ...nameLinks(us))),
     m.text ? act('Copy text', () => navigator.clipboard.writeText(m.text).then(() => toast('Copied'), () => toast('Couldn’t copy'))) : '',
     m.from === me ? act('Delete for everyone', () => {
       if (confirm('Delete this message for everyone?') && !wsSend({ t: 'del', chat: view.chat, seq: m.id })) toast('You’re offline');
@@ -679,7 +825,7 @@ function bubble(m) {
     return h('div.bubble', null, h('a.file', { href: url }, icon('file'), h('span.two', null, h('b', null, f.name), h('small', null, bytes(f.size)))), time);
   }
   const jumbo = onlyEmoji.test(m.text.replace(/:([a-z0-9_+-]+):/g, (s, n) => SHORTCODES.get(n) || s).trim());
-  const b = h('div.bubble', null, h('div.text', null, markdown(m.text)), time);
+  const b = h('div.bubble', null, h('div.text', null, rich(m.text)), time);
   if (jumbo) b.classList.add('jumbo');
   return b;
 }
@@ -730,14 +876,66 @@ function sizeInput() {
   $('micBtn').hidden = has;
   $('camBtn').hidden = has;
 }
+// Suggests members while an @name is being typed.
+let picks = [], picked = 0, pickAt = 0;
+function suggest() {
+  const c = chats[cur], at = input.selectionStart;
+  const m = c && at === input.selectionEnd && input.value.slice(0, at).match(/(?<![\p{L}\p{M}\p{N}_.\-])@([\p{L}\p{M}\p{N} _.\-]{0,24})$/u);
+  const typedName = m ? m[1].toLowerCase() : '', low = u => name(u).toLowerCase();
+  picks = !m ? [] : c.members.filter(u => u !== me && (low(u).startsWith(typedName) || (typedName && low(u).split(/[ _.\-]/).some(w => w.startsWith(typedName)))))
+    .sort((a, b) => low(b).startsWith(typedName) - low(a).startsWith(typedName) || name(a).localeCompare(name(b)));
+  picked = 0;
+  pickAt = m ? m.index : 0;
+  drawPicks();
+}
+function drawPicks() {
+  const box = $('mentions');
+  box.hidden = !picks.length;
+  box.replaceChildren(...picks.map((u, i) => {
+    const e = h('div.item', { id: 'pick' + i, role: 'option', ariaSelected: String(i === picked), onclick: () => pick(i) }, personAvatar(u), h('b', null, name(u)));
+    return e;
+  }));
+  box.children[picked]?.scrollIntoView({ block: 'nearest' });
+  if (picks.length) input.setAttribute('aria-activedescendant', 'pick' + picked); else input.removeAttribute('aria-activedescendant');
+}
+function closePicks() { if (picks.length) { picks = []; drawPicks(); } }
+function pick(i) {
+  const end = input.selectionStart, spaced = /^\s/.test(input.value.slice(end));
+  input.setRangeText('@' + name(picks[i]) + (spaced ? '' : ' '), pickAt, end, 'end');
+  closePicks();
+  sizeInput();
+  input.focus();
+}
+// Returns true if the key was for the list.
+function pickKey(e) {
+  if (!picks.length || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    picked = (picked + (e.key === 'ArrowDown' ? 1 : picks.length - 1)) % picks.length;
+    drawPicks();
+  } else if (e.key === 'Escape') closePicks();
+  else if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) {
+    // The whole name is there already: Enter means send.
+    if (e.key === 'Enter' && input.value.slice(pickAt + 1, input.selectionStart).toLowerCase() === name(picks[picked]).toLowerCase()) { closePicks(); return false; }
+    pick(picked);
+  } else return false;
+  e.preventDefault();
+  return true;
+}
+$('mentions').onmousedown = e => e.preventDefault(); // keeps the phone keyboard open
+input.onblur = closePicks;
+input.onclick = suggest;
+input.onkeyup = e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) suggest(); };
+
 let typed = 0;
 input.oninput = () => {
   const at = input.selectionStart, m = input.value.slice(0, at).match(/:([a-z0-9_+-]{2,20}):$/);
   if (m && SHORTCODES.has(m[1])) input.setRangeText(SHORTCODES.get(m[1]), at - m[0].length, at, 'end');
   sizeInput();
+  suggest();
   if (input.value && Date.now() - typed > 2500) { typed = Date.now(); wsSend({ t: 'typing', chat: cur }); }
 };
 input.onkeydown = e => {
+  if (pickKey(e)) return;
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); sendText(); }
 };
 function sendText() {
@@ -748,6 +946,7 @@ function sendText() {
   input.value = '';
   typed = 0;
   sizeInput();
+  closePicks();
   wsSend({ t: 'send', chat: o.chat, text, cid: o.cid });
   renderPending();
   toBottom();
@@ -767,7 +966,7 @@ function renderPending() {
     if (o.file) {
       o.bar = h('progress', { max: 1, value: o.pct || 0 });
       b.append(o.meta.voice ? 'Voice message' : o.file.name, o.error ? '' : o.bar);
-    } else b.append(h('div.text', null, markdown(o.text)));
+    } else b.append(h('div.text', null, rich(o.text)));
     if (!o.error) b.append(h('time', null, tick('wait')));
     const drop = () => { o.xhr?.abort(); settle(o.cid); };
     const again = () => {
@@ -1036,7 +1235,7 @@ function askNotify() {
   if (window.Notification && Notification.permission === 'default') Notification.requestPermission();
 }
 function notify(c, m) {
-  alertUser(c, (c.dm ? '' : name(m.from) + (m.sys ? ' ' : ': ')) + summary(m));
+  alertUser(c, (c.dm ? '' : name(m.from) + (m.sys ? ' ' : mentionsMe(m) ? ' mentioned you: ' : ': ')) + summary(m));
 }
 function alertUser(c, body) {
   if (!document.hidden && document.hasFocus()) return;
@@ -1047,6 +1246,34 @@ function alertUser(c, body) {
     const n = new Notification(title(c), opt);
     n.onclick = () => { focus(); location.hash = c.id; n.close(); };
   } catch { /* Android allows notifications only through the service worker */ }
+}
+
+// ---- message sound ----
+let sound = null;
+const soundOn = () => localStorage.sound !== 'off';
+// Browsers stay silent until the page has been clicked, tapped or typed in.
+function unlockSound() {
+  if (!soundOn() || !window.AudioContext) return;
+  sound ||= new AudioContext();
+  if (sound.state !== 'running') sound.resume().catch(() => {});
+}
+for (const t of ['click', 'keydown']) addEventListener(t, unlockSound, true);
+// Two short notes. At most one beep a second, counting other tabs too.
+function beep() {
+  const now = Date.now();
+  // A beep queued while blocked would play late, and one while recording would be recorded.
+  if (!soundOn() || sound?.state !== 'running' || rec || $('cam').open || Math.abs(now - (localStorage.beeped || 0)) < 1000) return;
+  localStorage.beeped = now;
+  const osc = sound.createOscillator(), vol = sound.createGain(), t = sound.currentTime;
+  osc.frequency.setValueAtTime(740, t);
+  osc.frequency.setValueAtTime(988, t + 0.09);
+  vol.gain.setValueAtTime(0, t);
+  vol.gain.linearRampToValueAtTime(0.2, t + 0.01);
+  vol.gain.setValueAtTime(0.2, t + 0.12);
+  vol.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+  osc.connect(vol).connect(sound.destination);
+  osc.start(t);
+  osc.stop(t + 0.3);
 }
 
 // ---- find ----
@@ -1151,7 +1378,7 @@ function newGroup() {
 $('roomInfo').onclick = () => {
   const c = chats[cur];
   if (!c) return;
-  if (c.dm) return openSheet(title(c), h('div.item', null, person(peer(c))), h('small', null, online.has(peer(c)) ? 'Online now' : 'Offline'));
+  if (c.dm) return openSheet(title(c), clickable(peer(c), h('div.item', null, person(peer(c)))), h('small', null, online.has(peer(c)) ? 'Online now' : 'Offline'));
   const n = h('input', { value: c.name, maxLength: 40, required: true });
   const rest = others().filter(u => !c.members.includes(u)), p = picker(rest);
   const edit = data => api('/api/chat/' + c.id, data);
@@ -1159,7 +1386,7 @@ $('roomInfo').onclick = () => {
     h('form', { onsubmit: attempt(async e => { e.preventDefault(); if (n.value !== c.name) await edit({ name: n.value }); sheet.close(); }) },
       h('label', null, 'Group name', n), h('button.link', null, 'Rename')),
     h('small', null, `${c.members.length} member${c.members.length > 1 ? 's' : ''}`),
-    h('div.list', null, [...c.members].sort(byName).map(id => h('div.item', null, person(id)))),
+    h('div.list', null, [...c.members].sort(byName).map(id => clickable(id, h('div.item', null, person(id))))),
     rest.length && h('details', null, h('summary', null, 'Add people'), p.el,
       h('button.primary', { onclick: attempt(async () => { if (p.picked().length) await edit({ add: p.picked() }); sheet.close(); }) }, 'Add')),
     h('button.btn.danger', { onclick: attempt(async () => {
@@ -1173,7 +1400,27 @@ $('meBtn').onclick = () => {
   const N = window.Notification, state = N ? N.permission : 'none';
   const old = h('input', { type: 'password', autocomplete: 'current-password', required: true });
   const next = h('input', { type: 'password', autocomplete: 'new-password', minLength: 8, required: true });
+  const snd = h('input', { type: 'checkbox', checked: soundOn(), onchange: () => {
+    localStorage.sound = snd.checked ? 'on' : 'off';
+    unlockSound();
+  } });
+  const look = () => {
+    localStorage.mono = compact.checked ? 'on' : 'off';
+    localStorage.icons = icons.checked ? 'on' : 'off';
+    iconsRow.hidden = !compact.checked;
+    setLook();
+    renderList();
+    renderHead();
+    sizeInput();
+    if (cur) openLatest(cur);
+  };
+  const compact = h('input', { type: 'checkbox', checked: mono(), onchange: look });
+  const icons = h('input', { type: 'checkbox', checked: monoIcons(), onchange: look });
+  const iconsRow = h('label.item.sub', { hidden: !mono() }, icons, 'Show people’s icons');
   openSheet(name(me),
+    h('label.item', null, compact, 'Compact monospace mode'),
+    iconsRow,
+    h('label.item', null, snd, 'Beep when a message arrives'),
     state === 'default' ? h('button.btn', { onclick: async () => { await N.requestPermission(); $('meBtn').click(); } }, 'Turn on notifications')
       : h('small', null, { granted: 'Notifications are on while Chat is open in a tab or in the background.', denied: 'Notifications are blocked in your browser’s site settings.', none: 'This browser doesn’t offer notifications here. On iPhone, add Chat to the Home Screen first.' }[state]),
     conf.ca && h('small', null, 'Browser warns about this site? Install and trust ', h('a', { href: '/ca.crt' }, 'this server’s certificate'), '. Android needs it for notifications.'),
