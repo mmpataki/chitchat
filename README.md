@@ -1,132 +1,94 @@
 # chitchat
 
-Self-hosted chat for about 10 people on a local network: DMs, groups, voice
-messages, files, Markdown and emoji. It is one binary with no dependencies and
-uses under 10 MB of memory.
+**A private chat app for your home.** It looks and works like the chat apps you
+already know, but it runs on your own computer, and your messages stay there.
 
-    make          # needs Go 1.24+
-    ./chat        # prints the addresses to open
+![A family group chat with a photo, a voice message and a mention](docs/desktop.png)
 
-Copy the `chat` file anywhere to install it. Everything it stores is in
-`chat-data/`; back up that directory. `make -j2 dist` builds for other systems.
+One computer at home runs chitchat. Everyone else on the same Wi-Fi opens a web
+address on their phone or laptop and starts chatting. There is no app to install
+on their devices, no phone number to give, and no company in between. It is made
+for about 10 people, such as a family, a shared flat or a small team.
 
-The camera button opens the phone's own camera app, or a webcam view on a computer.
+<p>
+  <img src="docs/phone-list.png" width="32%" alt="The list of chats on a phone">
+  <img src="docs/phone-chat.png" width="32%" alt="A group chat on a phone">
+  <img src="docs/phone-dark.png" width="32%" alt="The same chat in dark mode">
+</p>
 
-The magnifier finds messages and file names, in all chats or in the open one,
-including archived messages. Every word you type must appear.
+## What you can do
 
-Type `@` to mention someone in the chat. They see the message highlighted, an `@`
-next to the chat's unread count, and "mentioned you" in the notification.
+- Chat with one person or in groups
+- Send photos, videos, voice messages and any kind of file
+- React with emoji, mention people with `@`, and delete what you sent
+- See when a message has arrived and when it has been read
+- Search all your messages and file names
+- Get a sound and a notification for new messages
+- Use light or dark mode, or a compact look for people who like terminals:
 
-Click a person's name anywhere, in a mention, above a message or in a group's
-member list, to open your chat with them.
+![The compact look, with one line per message](docs/compact.png)
 
-Your round icon has the settings. **Compact monospace mode** shows chats like a
-terminal, one line per message, with people's icons if you want them. It is set
-separately on each device.
+## Get started
 
-Hover over a message, or press and hold on a phone, to react, copy or delete it.
-You can delete your own messages; that removes the text and file from the server.
+**1. Download** the file for the computer that will run it:
 
-Ticks on your messages: clock = sending, one = on the server, two = received,
-two blue = read. In a group, everyone has to have received or read it.
+| Computer | File |
+|---|---|
+| Windows | [chitchat-windows-amd64.exe](https://github.com/mmpataki/chitchat/releases/latest/download/chitchat-windows-amd64.exe) |
+| Mac (Apple silicon) | [chitchat-mac-arm64](https://github.com/mmpataki/chitchat/releases/latest/download/chitchat-mac-arm64) |
+| Linux | [chitchat-linux-amd64](https://github.com/mmpataki/chitchat/releases/latest/download/chitchat-linux-amd64) |
+| Raspberry Pi (64-bit) | [chitchat-linux-arm64](https://github.com/mmpataki/chitchat/releases/latest/download/chitchat-linux-arm64) |
+| Android phone, in Termux | [chitchat-android-arm64](https://github.com/mmpataki/chitchat/releases/latest/download/chitchat-android-arm64) |
 
-## Options
+So far it has been used on Linux and Android. The Windows, Mac and Raspberry Pi
+files have not been tried yet, so please
+[say how it went](https://github.com/mmpataki/chitchat/issues) if you use one.
 
-    -addr :8443              listen address
-    -data chat-data          data directory
-    -invite CODE             require a code to create an account
-    -max-upload 200          largest file, in MB
-    -keep-files 90           delete attachments after this many days, 0 = never
-    -cert FILE -key FILE     use your own certificate
-    -http                    plain HTTP, for use behind an HTTPS proxy
-    -reset-password NAME     set a new random password (stop the server first)
+> Mentions, the icons, the sound, the compact look and the command line are newer
+> than the v1.0.1 download. Until the next release, [build it yourself](docs/details.md#build)
+> to get them.
 
-Without `-invite`, anyone who can reach the server can sign up.
+**2. Run it.** On Windows, double-click the file. On a Mac or Linux, open a
+terminal in the folder you downloaded it to:
 
-## Command line
+    chmod +x chitchat-linux-amd64
+    ./chitchat-linux-amd64
 
-The same binary can send and receive, for scripts:
+It prints a few addresses, such as `https://192.168.1.5:8443`.
 
-    ./chat login -new bot              # create an account for your scripts, once
-    ./chat send home "Dinner is ready"
-    df -h | ./chat send home           # standard input
-    ./chat send mpataki -file report.pdf "This week"
-    ./chat listen                      # 18:02 [home] Asha: hello
-    ./chat listen -json -chat home     # one JSON object per line
+**3. Open that address** on any phone or computer on the same Wi-Fi. The browser
+warns you the first time, because chitchat makes its own security certificate.
+Choose to continue ([why, and how to remove the warning](docs/details.md#certificate-warning)).
 
-`send` exits with 0 once the message is saved on the server. Put `--` before
-text that may start with a dash: `./chat send home -- "$text"`.
+**4. Create an account**, then send the address to everyone else.
 
-`listen` prints messages that arrive after it starts, reconnects by itself and
-then prints what it missed. Use one long-running `listen` rather than calling
-`listen -n 1` in a loop, which misses messages between calls:
+Keep the program running for as long as you want to chat.
 
-    ./chat listen -json | while read -r m; do ... done
+## Good to know
 
-It leaves out messages from its own account, so that a script cannot answer
-itself; `-mine` includes them. That is why scripts are better off with their own
-account. Add it to the groups it should see.
+- **It works at home.** People need to be on the same network as the computer
+  that runs it.
+- **Your messages are in the `chat-data` folder**, next to the program. Copy that
+  folder to back them up. Messages are kept, but photos and files are deleted
+  after 90 days unless you [change that](docs/details.md#options).
+- **Whoever runs the computer can read everything.** Messages are encrypted on
+  their way through the network, but not end to end.
+- **Anyone on your network can create an account**, unless you
+  [set an invite code](docs/details.md#options).
+- **Notifications need the page to be open**, in a tab or in the background. A
+  phone that has put the page to sleep will not be notified.
 
-`login` uses the server on this computer unless you add `-server
-https://192.168.1.5:8443`. It asks for the password, or takes it from
-`$CHITCHAT_PASSWORD`. It saves a login token, not the password, in `~/.chitchat`;
-anyone who can read that file can use the account. Set `$CHITCHAT_LOGIN` to
-another file to use several accounts.
+## For programmers
 
-## Storage
+It is a single Go program with no dependencies, about 6 MB in size, using about
+9 MB of memory with 10 people connected. You can also send and receive messages
+from scripts:
 
-    chats/<id>.log       newest messages, one JSON object per line
-    archive/<id>/*.gz    older messages, compressed
-    reacts/<id>/         reactions
-    files/<id>/          uploads
-    state.json           accounts, groups, read markers
+    ./chat send Family "Dinner is ready"
+    ./chat listen
 
-Messages are synced to disk before anyone sees them. When a chat's log reaches
-256 KB, the older half moves to the archive. This is automatic and nothing is
-deleted: scrolling back, reacting and deleting work the same on old messages.
-To read an archive directly: `zcat chat-data/archive/<id>/*.gz`.
-
-Uploads are not compressed. They are deleted 90 days after they were sent, judged
-by the file's modification time; the message stays. Change that with
-`-keep-files`, or use `-keep-files 0` to keep everything.
-
-`make test` runs the storage tests, `make bench` the benchmarks.
-
-## Certificate warning
-
-Browsers allow the microphone and notifications only over HTTPS, so the server
-makes its own certificate and browsers warn about it on the first visit. Accept
-the warning, or install the certificate from `https://<address>/ca.crt` (also
-linked under your avatar) to remove it. It is only valid for private addresses
-and local names. Android needs it installed for notifications.
-
-Notifications arrive while Chat is open in a tab or in the background. Phones
-suspend background pages, so a closed or long-idle phone will not be notified.
-New messages also beep, once you have clicked or typed in the page. Turn that off
-per device under your round icon.
-
-## Android (Termux)
-
-Use the `android-arm64` build; the Linux one cannot see the phone's addresses.
-Run `termux-wake-lock` first and set Termux's battery use to Unrestricted, or
-Android may stop the server in the background.
-
-## Run at boot (Linux)
-
-`~/.config/systemd/user/chat.service`:
-
-    [Unit]
-    Description=chitchat
-    StartLimitIntervalSec=0
-    [Service]
-    ExecStart=%h/chat -data %h/chat-data
-    Restart=always
-    RestartSec=5
-    [Install]
-    WantedBy=default.target
-
-Then `systemctl --user enable --now chat && loginctl enable-linger`.
+[Technical details](docs/details.md): building, options, command line, storage,
+certificates, Android and starting at boot.
 
 ## Who made this
 
