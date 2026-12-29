@@ -4,12 +4,20 @@
   --accent: #0f766e; --on-accent: #fff; --bubble: #eef2f0; --mine: #0f766e; --on-mine: #fff;
   --tick: #0284c7; --hover: #e9eeec; --bad: #b42318;
 }
+/* The device decides, unless the user picked a theme in the settings. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light) {
     --bg: #101413; --side: #161a19; --text: #e6ecea; --dim: #96a3a0; --line: #272e2c;
     --accent: #2dd4bf; --on-accent: #06302b; --bubble: #212827; --mine: #115e56; --on-mine: #f0fdfa;
     --tick: #7dd3fc; --hover: #212827; --bad: #ff8a7a;
   }
+}
+:root.light { color-scheme: light; }
+:root.dark {
+  color-scheme: dark;
+  --bg: #101413; --side: #161a19; --text: #e6ecea; --dim: #96a3a0; --line: #272e2c;
+  --accent: #2dd4bf; --on-accent: #06302b; --bubble: #212827; --mine: #115e56; --on-mine: #f0fdfa;
+  --tick: #7dd3fc; --hover: #212827; --bad: #ff8a7a;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -193,6 +201,7 @@ dialog::backdrop { background: #0007; }
 .pad > .item, .pad .list > .item { padding: 8px 0; }
 .item input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 .item.sub { margin-left: 32px; width: auto; }
+label.item select { margin-left: auto; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 label.item { font-size: 16px; color: var(--text); cursor: pointer; }
 .pad a { color: var(--accent); }
 .pad .btn { text-align: left; padding: 10px 0; color: var(--accent); border-top: 1px solid var(--line); }
@@ -306,5 +315,6 @@ mark { background: #fde047; color: #17201e; border-radius: 3px; }
   .mono :is(textarea, input) { font-size: 16px; }
   .mono #msgs .row { padding-top: 1px; padding-bottom: 1px; }
 }
-@media (prefers-color-scheme: dark) { .mono #msgs .who { color: hsl(var(--hue) 70% 70%); } }
+@media (prefers-color-scheme: dark) { .mono:not(.light) #msgs .who { color: hsl(var(--hue) 70% 70%); } }
+.mono.dark #msgs .who { color: hsl(var(--hue) 70% 70%); }
 @media (min-width: 720px) { .mono #app { grid-template-columns: 260px minmax(0, 1fr); } }

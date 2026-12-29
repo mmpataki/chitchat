@@ -24,7 +24,8 @@ for about 10 people, such as a family, a shared flat or a small team.
 - See when a message has arrived and when it has been read
 - Search all your messages and file names
 - Get a sound and a notification for new messages
-- Use light or dark mode, or a compact look for people who like terminals:
+- Pick a light or dark theme, or a compact look for people who like terminals.
+  Both are behind your round icon at the top left:
 
 ![The compact look, with one line per message](docs/compact.png)
 
@@ -44,15 +45,14 @@ So far it has been used on Linux and Android. The Windows, Mac and Raspberry Pi
 files have not been tried yet, so please
 [say how it went](https://github.com/mmpataki/chitchat/issues) if you use one.
 
-> Mentions, the icons, the sound, the compact look and the command line are newer
-> than the v1.0.1 download. Until the next release, [build it yourself](docs/details.md#build)
-> to get them.
-
 **2. Run it.** On Windows, double-click the file. On a Mac or Linux, open a
 terminal in the folder you downloaded it to:
 
     chmod +x chitchat-linux-amd64
     ./chitchat-linux-amd64
+
+Use the name of the file you downloaded. A Mac blocks files from the internet, so
+first run `xattr -d com.apple.quarantine chitchat-mac-arm64` there.
 
 It prints a few addresses, such as `https://192.168.1.5:8443`.
 

@@ -36,7 +36,12 @@ const timeFmt = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit'
 // The compact look: terminal-like lines instead of bubbles, with or without icons.
 const root = document.documentElement;
 const mono = () => localStorage.mono === 'on', monoIcons = () => localStorage.icons === 'on';
+const theme = () => ['light', 'dark'].includes(localStorage.theme) ? localStorage.theme : 'auto';
+const barColors = [...document.querySelectorAll('meta[name=theme-color]')].map(e => [e, e.content]); // light, dark
 function setLook() {
+  const t = theme();
+  for (const x of ['light', 'dark']) root.classList.toggle(x, t === x);
+  for (const [e, own] of barColors) e.content = t === 'auto' ? own : barColors[t === 'dark' ? 1 : 0][1];
   root.classList.toggle('mono', mono());
   root.classList.toggle('plain', mono() && !monoIcons());
 }
@@ -1417,7 +1422,11 @@ $('meBtn').onclick = () => {
   const compact = h('input', { type: 'checkbox', checked: mono(), onchange: look });
   const icons = h('input', { type: 'checkbox', checked: monoIcons(), onchange: look });
   const iconsRow = h('label.item.sub', { hidden: !mono() }, icons, 'Show people’s icons');
+  const themes = h('select', { onchange: () => { localStorage.theme = themes.value; setLook(); } },
+    ...[['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => h('option', { value: v }, t)));
+  themes.value = theme();
   openSheet(name(me),
+    h('label.item', null, 'Theme', themes),
     h('label.item', null, compact, 'Compact monospace mode'),
     iconsRow,
     h('label.item', null, snd, 'Beep when a message arrives'),
